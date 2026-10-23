@@ -80,6 +80,8 @@ html,body{min-height:100%;font-family:'Domine',Arial,sans-serif;color:#fff;
 .sync-dot.ok{background:#4caf50;box-shadow:0 0 6px #4caf50}
 .sync-dot.loading{background:#c9a84c;animation:pulse 1s infinite}
 .sync-dot.err{background:#e05050}
+.online-badge{display:none;align-items:center;gap:6px;font-size:10px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:#4caf50;padding:5px 10px;border:1px solid rgba(76,175,80,.35);border-radius:3px;background:rgba(76,175,80,.08)}
+.online-badge .od{width:7px;height:7px;border-radius:50%;background:#4caf50;box-shadow:0 0 6px #4caf50;animation:pulse 1.6s infinite}
 @keyframes pulse{0%,100%{opacity:1}50%{opacity:.3}}
 
 /* ── MAIN LAYOUT ── */
@@ -107,7 +109,7 @@ canvas#conf{position:absolute;inset:0;pointer-events:none;z-index:2}
 .pbar{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end}
 .pbar-info{display:flex;flex-direction:column;align-items:center;padding-bottom:8px;gap:2px}
 .pbar-name{color:#fff;font-size:15px;font-weight:900;text-align:center;text-transform:uppercase;letter-spacing:.5px;line-height:1.2;margin-top:6px}
-.pbar-score{color:rgba(255,255,255,.4);font-size:9px;text-align:center}
+.pbar-score{color:#c9a84c;font-size:20px;font-weight:900;text-align:center;margin-top:2px}
 .pbar-col{width:100%;border-radius:4px 4px 0 0;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;padding-top:12px;gap:2px}
 .pbar-rank{font-size:32px;font-weight:900;line-height:1;color:rgba(255,255,255,.5)}
 .pbar-lbl{font-size:8px;letter-spacing:3px;text-transform:uppercase;color:rgba(255,255,255,.35)}
@@ -190,7 +192,7 @@ canvas#conf{position:absolute;inset:0;pointer-events:none;z-index:2}
   .pbar.rank-6 .pbar-col{height:35px}
   .pbar-rank{font-size:20px}
   .pbar-name{font-size:11px}
-  .pbar-score{font-size:9px}
+  .pbar-score{font-size:14px}
   /* ranking: columna única */
   .right-col{display:flex;flex-direction:column;gap:8px}
   .right-col .sec-title{display:flex}
@@ -249,6 +251,7 @@ canvas#conf{position:absolute;inset:0;pointer-events:none;z-index:2}
       <div class="mopt" onclick="selMonth('all','Todo el histórico')">Todo el histórico</div>
     </div>
   </div>
+  <div class="online-badge" id="onlineBadge"><span class="od"></span><span id="onlineCount">1 en línea</span></div>
   <div class="sync-status">
     <div class="sync-dot loading" id="sdot"></div>
     <span id="slabel">Cargando...</span>
@@ -358,7 +361,7 @@ function render(){
     <div class="sc"><div class="sc-icon">💺</div><div><div class="sc-lbl">Asientos vendidos</div><div class="sc-val">${ts}</div><div class="sc-sub">contract signed</div></div></div>
     <div class="sc"><div class="sc-icon">📋</div><div><div class="sc-lbl">Oportunidades</div><div class="sc-val">${to}</div><div class="sc-sub">total período</div></div></div>
     <div class="sc"><div class="sc-icon">🚗</div><div><div class="sc-lbl">Visitas</div><div class="sc-val">${tv}</div><div class="sc-sub">total período</div></div></div>
-    <div class="sc"><div class="sc-icon">⚽</div><div><div class="sc-lbl">Sales Reps</div><div class="sc-val">${ALL.length}</div><div class="sc-sub">activos</div></div></div>`;
+    <div class="sc"><div class="sc-icon">⚽</div><div><div class="sc-lbl">Sales Reps</div><div class="sc-val">6</div><div class="sc-sub">activos</div></div></div>`;
 
   const withSeats=bySeat.filter(([,d])=>d.seats>0);
   confActive=withSeats.length>0;
@@ -380,7 +383,7 @@ function render(){
       <div class="pbar-info">
         ${icons[rank]()}
         <div class="pbar-name">${name}</div>
-        <div class="pbar-score">${pts} ast.</div>
+        <div class="pbar-score">💺 ${pts}</div>
       </div>
       <div class="pbar-col">
         <div class="pbar-rank">#${rank}</div>
@@ -451,6 +454,16 @@ function isAfterCutoff(val){
   return !!d && d>=CUTOFF_DATE;
 }
 
+// A veces el export de Salesforce duplica la columna "Fecha Contrato Firmado" (ej. "Fecha Contrato Firmado4")
+// y dejan la original vacía. Si la columna principal no tiene fecha, buscamos cualquier otra columna
+// que empiece igual y sí tenga una fecha válida.
+function getFechaContrato(row){
+  const base=row['Fecha Contrato Firmado'];
+  if(getDateObj(base)) return base;
+  const altKey=Object.keys(row).find(k=>k!=='Fecha Contrato Firmado' && k.startsWith('Fecha Contrato Firmado') && getDateObj(row[k]));
+  return altKey?row[altKey]:base;
+}
+
 function uploadExcel(e){
   const f=e.target.files[0]; if(!f) return;
   e.target.value=''; // reset para poder subir el mismo archivo otra vez
@@ -482,7 +495,7 @@ function uploadExcel(e){
         if(!newReps.includes(rep)) newReps.push(rep);
 
         const fechaCreacion=row['Fecha de creación'];
-        const fechaContrato=row['Fecha Contrato Firmado'];
+        const fechaContrato=getFechaContrato(row);
         const mCreacion=getMonth(fechaCreacion);
         const etapa=(row['Etapa']||'').trim();
         const asientos=parseInt(row['Asientos'])||0;
@@ -676,6 +689,34 @@ loadFromBin(); animC();
 </script>
 <script>
 (function(){
+  // Rellena estos datos con tu proyecto de Firebase (ver instrucciones). Si databaseURL está vacío, el contador no se activa.
+  const FIREBASE_CONFIG={apiKey:'',authDomain:'',databaseURL:'',projectId:'',appId:''};
+  let started=false;
+  window.startPresence=function(){
+    if(started||!FIREBASE_CONFIG.databaseURL) return;
+    started=true;
+    const load=src=>new Promise((res,rej)=>{const t=document.createElement('script');t.src=src;t.onload=res;t.onerror=rej;document.head.appendChild(t);});
+    const V='10.12.2';
+    load('https://www.gstatic.com/firebasejs/'+V+'/firebase-app-compat.js')
+      .then(()=>load('https://www.gstatic.com/firebasejs/'+V+'/firebase-database-compat.js'))
+      .then(()=>{
+        firebase.initializeApp(FIREBASE_CONFIG);
+        const db=firebase.database();
+        const me=db.ref('presence').push();
+        db.ref('.info/connected').on('value',snap=>{
+          if(snap.val()===true){me.onDisconnect().remove();me.set(true);}
+        });
+        db.ref('presence').on('value',snap=>{
+          const n=Math.max(1,snap.numChildren());
+          document.getElementById('onlineCount').textContent=n+' en línea';
+          document.getElementById('onlineBadge').style.display='flex';
+        });
+      }).catch(()=>{});
+  };
+})();
+</script>
+<script>
+(function(){
   const PASS='Barqui1003_LegendZ*';
   const KEY='fcb_lb_auth';
   const overlay=document.getElementById('lockOverlay');
@@ -686,6 +727,7 @@ loadFromBin(); animC();
   function unlock(){
     overlay.style.display='none';
     app.style.display='';
+    if(window.startPresence) window.startPresence();
   }
   if(sessionStorage.getItem(KEY)==='1'){
     unlock();
