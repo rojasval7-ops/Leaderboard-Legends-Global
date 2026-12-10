@@ -105,7 +105,8 @@ html,body{min-height:100%;font-family:'Domine',Arial,sans-serif;color:#fff;
 .mopt:hover,.mopt.active{background:rgba(201,168,76,.1);color:#c9a84c}
 .upd-btn{font-size:var(--fs-sm);font-weight:900;letter-spacing:2px;text-transform:uppercase;padding:9px 22px;border:none;border-radius:3px;color:#1e1e2e;cursor:pointer;background:linear-gradient(135deg,#f5d840,#d9a90f);box-shadow:0 2px 10px rgba(237,184,32,.35)}
 .upd-btn:hover{filter:brightness(1.1)}
-.sync-status{font-size:var(--fs-xs);letter-spacing:1px;text-transform:uppercase;color:rgba(255,255,255,.3);display:flex;align-items:center;gap:6px}
+.upd-wrap{display:flex;flex-direction:column;align-items:flex-end;gap:7px}
+.sync-status{font-size:var(--fs-sm);letter-spacing:.3px;color:rgba(255,255,255,.7);display:flex;align-items:center;gap:6px;white-space:nowrap}
 .sync-dot{width:6px;height:6px;border-radius:50%;background:rgba(255,255,255,.2)}
 .sync-dot.ok{background:#4caf50;box-shadow:0 0 6px #4caf50}
 .sync-dot.loading{background:#c9a84c;animation:pulse 1s infinite}
@@ -191,6 +192,7 @@ canvas#conf{position:absolute;inset:0;pointer-events:none;z-index:2}
   /* header: logos + título apilados */
   /* controls */
   .controls{flex-direction:column;align-items:flex-start}
+  .upd-wrap{align-items:flex-start}
   /* summary */
   .scards{grid-template-columns:repeat(3,1fr);gap:6px}
   .sc{padding:10px 8px;gap:6px;flex-direction:column;text-align:center}
@@ -292,11 +294,13 @@ canvas#conf{position:absolute;inset:0;pointer-events:none;z-index:2}
     </div>
   </div>
   <div class="online-badge" id="onlineBadge"><span class="od"></span><span id="onlineCount">1 en línea</span></div>
-  <div class="sync-status">
-    <div class="sync-dot loading" id="sdot"></div>
-    <span id="slabel">Cargando...</span>
+  <div class="upd-wrap">
+    <button class="upd-btn" onclick="requestExcelUnlock()">Actualizar</button>
+    <div class="sync-status">
+      <div class="sync-dot loading" id="sdot"></div>
+      <span id="slabel">Cargando...</span>
+    </div>
   </div>
-  <button class="upd-btn" onclick="requestExcelUnlock()">Actualizar</button>
   <input type="file" id="fu" accept=".xlsx,.xls" style="display:none" onchange="uploadExcel(event)">
 </div>
 
@@ -417,6 +421,14 @@ let selM=new Date().getMonth()+1; // por defecto, mes actual
 
 function setStatus(s,m){document.getElementById('sdot').className='sync-dot '+s;document.getElementById('slabel').textContent=m;}
 
+let LAST_UPD=null;
+function fmtUpd(iso){
+  if(!iso)return 'Última actualización: —';
+  const d=new Date(iso);if(isNaN(d))return 'Última actualización: —';
+  const f=d.toLocaleDateString('es-ES',{day:'2-digit',month:'2-digit',year:'numeric'});
+  const t=d.toLocaleTimeString('es-ES',{hour:'2-digit',minute:'2-digit'});
+  return 'Última actualización: '+f+' · '+t;
+}
 async function loadFromBin(){
   setStatus('loading','Cargando...');
   try{
@@ -426,17 +438,18 @@ async function loadFromBin(){
     if(d.cfg)CFG={...DEFAULT_CFG,...d.cfg};
     applyCfg();binLoaded=true;
     if(d.reps&&d.reps.length)ALL=d.reps;
-    const upd=d.updated?new Date(d.updated).toLocaleDateString('es-ES',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'—';
-    setStatus('ok','Actualizado: '+upd);render();
+    LAST_UPD=d.updated||null;
+    setStatus('ok',fmtUpd(LAST_UPD));render();
   }catch(e){setStatus('err','Error al cargar');render();}
 }
 
-async function saveToBin(){
+async function saveToBin(touch){
+  if(touch)LAST_UPD=new Date().toISOString();
   setStatus('loading','Guardando...');
   try{
     await fetch(BIN_URL,{method:'PUT',headers:{'Content-Type':'application/json','X-Master-Key':API_KEY},
-      body:JSON.stringify({seats:SEATS,opps:OPPS,visits:VISITS,reps:ALL,cfg:CFG,updated:new Date().toISOString()})});
-    setStatus('ok','Actualizado: '+new Date().toLocaleDateString('es-ES',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}));
+      body:JSON.stringify({seats:SEATS,opps:OPPS,visits:VISITS,reps:ALL,cfg:CFG,updated:LAST_UPD})});
+    setStatus('ok',fmtUpd(LAST_UPD));
   }catch(e){setStatus('err','Error al guardar');}
 }
 
@@ -647,7 +660,7 @@ function uploadExcel(e){
       // Actualizar lista de reps — añadir nuevos pero no eliminar existentes
       newReps.forEach(r=>{ if(!ALL.includes(r)) ALL.push(r); });
 
-      await saveToBin();
+      await saveToBin(true);
       render();
     }catch(err){
       console.error(err);
